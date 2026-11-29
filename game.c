@@ -130,7 +130,6 @@ static const uint16_t spr_pal[4][4] = {
 typedef struct {
     const uint8_t *walls;
     const char    *name;
-    const char    *hint;
     uint8_t nwalls;
     uint8_t floor;
     uint8_t wall;
@@ -160,36 +159,47 @@ static const uint8_t w13[] = { 8,7,1,8, 8,19,1,6, 14,13,12,1, 24,20,8,1 };
 static const uint8_t w14[] = { 19,4,1,23, 6,6,1,5, 6,20,1,5, 33,6,1,5, 33,20,1,5 };
 static const uint8_t w15[] = { 6,7,1,10, 33,7,1,10, 12,20,16,1 };
 
-/* Pistas compartidas (breves, para dejar sitio a la animacion del dragon). */
-static const char h_expl[]     = "EXPLORA";
-static const char h_bat[]      = "BAT";
-static const char h_key[]      = "LLAVE";
-static const char h_water[]    = "AGUA";
-static const char h_wall[]     = "MURO";
-static const char h_hole[]     = "HOYO";
-static const char h_iman[]     = "IMAN";
-static const char h_sword[]    = "ESP.";
-static const char h_stairs[]   = "ESC.";
-static const char h_chalice[]  = "CALIZ";
-static const char h_takebr[]   = "PTE.";
+/* Ayuda de una linea por habitacion (fila 28; max. 39 caracteres).
+ * La sala ya se muestra completa en el HUD, asi que aqui no se repite. */
+static const char *const room_help[16] = {
+  "EL CASTILLO DE ORO ESTA AL ESTE",
+  "LA ENTRADA AL SUR TIENE EL AGUJERO",
+  "USA EL IMAN PARA ATRAER EL CALIZ",
+  "LLAVE NEGRA; CUIDADO CON EL DRAGON",
+  "EL MURCIELAGO TE ROBA LO QUE LLEVAS",
+  "EL AGUJERO BAJA; COGE ESPADA Y PUENTE",
+  "COLOCA EL PUENTE SOBRE EL AGUA",
+  "LA LLAVE BLANCA ABRE EL NORTE",
+  "COGE LA LLAVE AMARILLA Y ABRE NORTE",
+  "AQUI ESTA LA ESPADA; MATA DRAGONES",
+  "EL PUENTE CRUZA AGUA Y MUROS",
+  "EXPLORA LOS ALREDEDORES",
+  "LAS ESCALERAS SUBEN AL BOSQUE",
+  "AQUI ESTA EL IMAN; ATRAE OBJETOS",
+  "COLOCA EL PUENTE SOBRE EL MURO",
+  "AQUI ESTA LA LLAVE BLANCA"
+};
+
+/* Ayuda especial mientras se lleva el caliz. */
+static const char h_calice[] = "CALIZ: VUELVE A LA MESA DE ORO";
 
 static const Room rooms[16] = {
-  { w0, "B1", h_expl, 4, T_GRASS, T_BUSH, 0, 0, EX_E|EX_S, GATE_NONE, 0 },
-  { w1, "B2", h_hole, 4, T_GRASS, T_BUSH, 0, 0, EX_W|EX_S, GATE_NONE, 0 },
-  { w2, "NEG.", h_iman, 6, T_CFLOOR, T_WALL, 2, 2, EX_S, GATE_S, KEY_B },
-  { w3, "BLAN.", h_key, 4, T_CFLOOR, T_WALL, 3, 3, EX_S, GATE_S, KEY_W },
-  { w4, "B3", h_bat, 4, T_GRASS, T_BUSH, 0, 0, EX_N|EX_E|EX_S, GATE_S, KEY_Y },
-  { w5, "ENT.", h_takebr, 4, T_GRASS, T_BUSH, 0, 0, EX_N|EX_S|EX_W|EX_E, GATE_NONE, 0 },
-  { w6, "FOSO", h_water, 4, T_GRASS, T_BUSH, 0, 0, EX_N|EX_S|EX_W|EX_E, GATE_N, KEY_B },
-  { w7, "B4", h_key, 4, T_GRASS, T_BUSH, 0, 0, EX_N|EX_W|EX_S, GATE_N, KEY_W },
-  { w8, "ORO", h_key, 8, T_CFLOOR, T_WALL, 1, 1, EX_N, GATE_N, KEY_Y },
-  { w9, "B5", h_sword, 4, T_GRASS, T_BUSH, 0, 0, EX_N|EX_E, GATE_NONE, 0 },
-  { w10, "B6", h_takebr, 4, T_GRASS, T_BUSH, 0, 0, EX_N|EX_W|EX_E, GATE_NONE, 0 },
-  { w11, "B7", h_expl, 4, T_GRASS, T_BUSH, 0, 0, EX_N|EX_W, GATE_NONE, 0 },
-  { w12, "C1", h_stairs, 3, T_KFLOOR, T_WALL, 2, 2, EX_E, GATE_NONE, 0 },
-  { w13, "C2", h_iman, 4, T_KFLOOR, T_WALL, 2, 2, EX_W|EX_E, GATE_NONE, 0 },
-  { w14, "C3", h_wall, 5, T_KFLOOR, T_WALL, 2, 2, EX_W|EX_E, GATE_NONE, 0 },
-  { w15, "C4", h_key, 3, T_KFLOOR, T_WALL, 2, 2, EX_W, GATE_NONE, 0 }
+  { w0, "BOSQUE 1", 4, T_GRASS, T_BUSH, 0, 0, EX_E|EX_S, GATE_NONE, 0 },
+  { w1, "BOSQUE 2", 4, T_GRASS, T_BUSH, 0, 0, EX_W|EX_S, GATE_NONE, 0 },
+  { w2, "CASTILLO NEGRO", 6, T_CFLOOR, T_WALL, 2, 2, EX_S, GATE_S, KEY_B },
+  { w3, "CASTILLO BLANCO", 4, T_CFLOOR, T_WALL, 3, 3, EX_S, GATE_S, KEY_W },
+  { w4, "BOSQUE 3", 4, T_GRASS, T_BUSH, 0, 0, EX_N|EX_E|EX_S, GATE_S, KEY_Y },
+  { w5, "ENTRADA", 4, T_GRASS, T_BUSH, 0, 0, EX_N|EX_S|EX_W|EX_E, GATE_NONE, 0 },
+  { w6, "FOSO", 4, T_GRASS, T_BUSH, 0, 0, EX_N|EX_S|EX_W|EX_E, GATE_N, KEY_B },
+  { w7, "BOSQUE 4", 4, T_GRASS, T_BUSH, 0, 0, EX_N|EX_W|EX_S, GATE_N, KEY_W },
+  { w8, "CASTILLO DE ORO", 8, T_CFLOOR, T_WALL, 1, 1, EX_N, GATE_N, KEY_Y },
+  { w9, "BOSQUE 5", 4, T_GRASS, T_BUSH, 0, 0, EX_N|EX_E, GATE_NONE, 0 },
+  { w10, "BOSQUE 6", 4, T_GRASS, T_BUSH, 0, 0, EX_N|EX_W|EX_E, GATE_NONE, 0 },
+  { w11, "BOSQUE 7", 4, T_GRASS, T_BUSH, 0, 0, EX_N|EX_W, GATE_NONE, 0 },
+  { w12, "CATACUMBAS 1", 3, T_KFLOOR, T_WALL, 2, 2, EX_E, GATE_NONE, 0 },
+  { w13, "CATACUMBAS 2", 4, T_KFLOOR, T_WALL, 2, 2, EX_W|EX_E, GATE_NONE, 0 },
+  { w14, "CATACUMBAS 3", 5, T_KFLOOR, T_WALL, 2, 2, EX_W|EX_E, GATE_NONE, 0 },
+  { w15, "CATACUMBAS 4", 3, T_KFLOOR, T_WALL, 2, 2, EX_W, GATE_NONE, 0 }
 };
 
 static const char *const item_names[7] = {
@@ -1003,8 +1013,8 @@ static void draw_hud(void) {
     fill_row(1, 2, 38, VC_CHAR_SPACE, 1);
     put_text(1, 2, "LLEVA", 1);
     put_text(9, 2, carry_name(carry), 1);
-    put_text(21, 2, "SALA:", 1);
-    put_text(27, 2, rooms[current_room].name, 1);
+    put_text(18, 2, "SALA:", 1);
+    put_text(24, 2, rooms[current_room].name, 1);
 
     /* Vidas como corazones (slots OAM 21-25) y objeto llevado (slot 26). */
     for (k = 0; k < 5; k++) {
@@ -1024,11 +1034,12 @@ static void draw_hud(void) {
         vc_oam_put(26, VC_OAM_Y, VC_SPR_DISABLED);
     }
 
+    /* Ayuda inferior en una sola linea. */
     fill_row(0, 28, 40, VC_CHAR_SPACE, 1);
     if (carry == OBJ_CHALICE)
-        put_text(1, 28, h_chalice, 1);
+        put_text(1, 28, h_calice, 1);
     else
-        put_text(1, 28, rooms[current_room].hint, 1);
+        put_text(1, 28, room_help[current_room], 1);
 
     hud_dirty = 0;
 }

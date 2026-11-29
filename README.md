@@ -134,7 +134,7 @@ make CC65_HOME=D:/cc65
 
 Genera:
 
-- `output/aventura.bin` (14836 bytes, se carga en `$0800`)
+- `output/aventura.bin` (15446 bytes, se carga en `$0800`)
 - `output/aventura.map` (mapa de memoria)
 
 Los graficos van **dentro del binario**: `make` compila `assets/graf_data.c`,
@@ -301,7 +301,8 @@ python tools/graf_format.py assets/AVENTUR.DAT   # volcado de los 64 registros
 ## Detalles tecnicos
 
 - Objetivo `none` de cc65, CPU 6502. Binario autocontenido cargado en `$0800`.
-- Pantalla de texto 40x30. HUD en filas 1-2 y pista en la 28; juego en 3-27.
+- Pantalla de texto 40x30. HUD en filas 1-2, juego en 3-27 y ayuda de una
+  linea en la fila 28.
 - El jugador y los dragones son objetos **16x16 (2x2 sprites)**. El jugador
   (caballero azul + oro) tiene 4 patrones por direccion y **2 fotogramas de
   caminar** para izquierda/derecha (24 patrones en total); los dragones usan el
@@ -331,7 +332,7 @@ python tools/graf_format.py assets/AVENTUR.DAT   # volcado de los 64 registros
   (generado desde `AVENTUR.DAT`) aporta 1024 bytes a RODATA. Al arrancar,
   `load_patterns()` los copia a la VRAM con `vc_load_bg_pattern` /
   `vc_load_spr_pattern`; no se usa la ROM API ni la SD. El binario queda en
-  **14.836 bytes**.
+  **15.446 bytes**.
 - El **agujero** de la sala 5, la **escalera** de Catacumbas 1 y el **altar**
   del caliz son imagenes de **16x16 formadas por 4 tiles de fondo** cada una
   (no un tile repetido):
@@ -356,8 +357,9 @@ python tools/graf_format.py assets/AVENTUR.DAT   # volcado de los 64 registros
 - `load_patterns()` ya no llama a la ROM API (solo copia desde RODATA), asi
   que la pila del monitor no puede pisar la BSS. `emu_play.py` localiza las
   variables leyendo la direccion de BSS del mapa, sin offsets fijos.
-- El HUD usa nombres de sala cortos (B1, C2, ORO...) y pistas de una palabra
-  para ahorrar RAM.
+- El HUD muestra el nombre completo de la sala (`BOSQUE 1`, `CASTILLO NEGRO`...)
+  y una ayuda de una linea por habitacion (`room_help`), sin repetir el nombre;
+  al llevar el caliz se sustituye por una pista especial.
 - Los tiles de fondo personalizados viven fuera de `$20-$7F`.
 - VRAM y OAM se escriben en VBLANK a traves de `lib/vc.lib`.
 - Colision por software con un unico punto central `(x+4, y+4)` contra la
@@ -388,11 +390,11 @@ programas; el linker usa ese espacio completo. Mapa de memoria final:
 | Segmento | Inicio | Fin    |
 |----------|--------|--------|
 | ZEROPAGE | `$0020`| `$0053`|
-| CODE     | `$0847`| `$3A83`|
-| RODATA   | `$3A84`| `$41F3`|
-| BSS      | `$41F4`| `$4262`|
+| CODE     | `$0847`| `$3A7F`|
+| RODATA   | `$3A80`| `$4455`|
+| BSS      | `$4456`| `$44C4`|
 
-Termina en `$4262`, dejando unos **15.518 bytes libres** hasta `$7EFF`. La pila
+Termina en `$44C4`, dejando unos **14.908 bytes libres** hasta `$7EFF`. La pila
 de cc65 tiene sus 256 bytes en `$7F00-$7FFF` (arranca en `$7FFD` y decrece).
 
 ## Herramienta de pruebas

@@ -40,7 +40,7 @@ def bss_base():
                     return int(parts[1], 16)
     except OSError:
         pass
-    return 0x41F4
+    return 0x4456
 
 
 BSS = bss_base()
