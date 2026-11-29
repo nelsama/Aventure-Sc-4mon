@@ -10,6 +10,7 @@
 # ============================================================================
 
 CC65_HOME ?= D:/cc65
+PYTHON    ?= python
 
 CC   = $(CC65_HOME)/bin/cl65.exe
 CA65 = $(CC65_HOME)/bin/ca65.exe
@@ -19,12 +20,16 @@ BUILD_DIR  = build
 OUTPUT_DIR = output
 LD_CONFIG  = config/programa.cfg
 LIB        = lib/vc.lib
+GRAF_DAT   = assets/AVENTUR.DAT
+GRAF_C     = assets/graf_data.c
+GRAF_GEN   = tools/gen_graf_data.py
 
 PROGRAM = $(OUTPUT_DIR)/aventura.bin
 MAPFILE = $(OUTPUT_DIR)/aventura.map
 
 APP_C   = game.c sound.c joy.c
-APP_OBJ = $(BUILD_DIR)/game.o $(BUILD_DIR)/sound.o $(BUILD_DIR)/joy.o $(BUILD_DIR)/startup.o
+APP_OBJ = $(BUILD_DIR)/game.o $(BUILD_DIR)/sound.o $(BUILD_DIR)/joy.o \
+          $(BUILD_DIR)/graf_data.o $(BUILD_DIR)/startup.o
 
 CFLAGS  = -t none -O --cpu 6502 -I include
 ASFLAGS = -t none --cpu 6502
@@ -34,8 +39,15 @@ all: dirs $(PROGRAM)
 dirs:
 	@mkdir -p $(BUILD_DIR) $(OUTPUT_DIR)
 
-$(BUILD_DIR)/game.o: game.c include/video.h include/romapi.h include/joy.h include/sound.h
+$(BUILD_DIR)/game.o: game.c include/video.h include/graf_data.h include/joy.h include/sound.h
 	$(CC) -c $(CFLAGS) -o $@ game.c
+
+# Patrones empaquetados en el binario (se regeneran desde AVENTUR.DAT).
+$(GRAF_C): $(GRAF_DAT) $(GRAF_GEN)
+	$(PYTHON) $(GRAF_GEN) $(GRAF_DAT) $(GRAF_C)
+
+$(BUILD_DIR)/graf_data.o: $(GRAF_C) include/graf_data.h
+	$(CC) -c $(CFLAGS) -o $@ $(GRAF_C)
 
 $(BUILD_DIR)/sound.o: sound.c include/sound.h
 	$(CC) -c $(CFLAGS) -o $@ sound.c

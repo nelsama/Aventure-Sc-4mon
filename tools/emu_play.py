@@ -40,28 +40,28 @@ def bss_base():
                     return int(parts[1], 16)
     except OSError:
         pass
-    return 0x3B0D
+    return 0x41F4
 
 
 BSS = bss_base()
-# Orden de variables static en game.c (pat_buf[16] + graf_ok delante)
-OFF_STATE = 17
-OFF_ROOM = 18
-OFF_PX = 19
-OFF_PY = 21
-OFF_FACE = 22
-OFF_CARRY = 23
-OFF_LIVES = 24
-OFF_INVULN = 25
-OFF_FRAME = 26
-OFF_STEAL = 28
-OFF_HUD = 29
-OFF_GATES = 30
-OFF_MENU = 33
-OFF_OBJROOM = 34
-OFF_OBJX = 45
-OFF_OBJY = 67
-OFF_OBJACT = 78
+# Orden de variables static en game.c (los patrones ya no ocupan BSS)
+OFF_STATE = 0
+OFF_ROOM = 1
+OFF_PX = 2
+OFF_PY = 4
+OFF_FACE = 5
+OFF_CARRY = 6
+OFF_LIVES = 7
+OFF_INVULN = 8
+OFF_FRAME = 9
+OFF_STEAL = 11
+OFF_HUD = 12
+OFF_GATES = 13
+OFF_MENU = 16
+OFF_OBJROOM = 17
+OFF_OBJX = 28
+OFF_OBJY = 50
+OFF_OBJACT = 61
 
 
 def get(path):

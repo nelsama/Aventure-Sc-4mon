@@ -4,11 +4,10 @@ Homenaje al clasico **Adventure** de Atari 2600 para el core de video de
 FPGA 6502 (`vc`). Programado en C con **cc65** y pensado para cargarse en el
 monitor desde `$0800`.
 
-> **Dependencia de `AVENTUR.DAT`:** el binario **no** lleva los graficos dentro:
-> al arrancar carga los patrones de tiles y sprites desde **`AVENTUR.DAT`** en la
-> SD. El fichero esta incluido en el repositorio (`assets/AVENTUR.DAT`, 1024
-> bytes) y hay que copiarlo a la SD junto al binario. Si falta, el juego muestra
-> `FALTA AVENTUR.DAT / COPIALO EN LA SD` y se detiene.
+> **Graficos integrados:** el binario lleva dentro los patrones de tiles y
+> sprites. `assets/AVENTUR.DAT` (1024 bytes) sigue siendo el fuente editable,
+> pero `make` lo convierte con `tools/gen_graf_data.py` en `assets/graf_data.c`
+> y lo enlaza en RODATA. En la SD solo hace falta el binario.
 
 ![Menu inicial](doc/menu.png)
 
@@ -126,6 +125,8 @@ rojo/verde/dorado y con **volteo horizontal** según la dirección en que vuelan
 ## Compilar
 
 Requiere [cc65](https://cc65.github.io/) en `D:/cc65` (o pasa `CC65_HOME`).
+Solo si cambias `AVENTUR.DAT`, `make` necesita tambien Python 3 para regenerar
+`assets/graf_data.c` (puedes fijar el interprete con `PYTHON=...`).
 
 ```sh
 make CC65_HOME=D:/cc65
@@ -133,23 +134,23 @@ make CC65_HOME=D:/cc65
 
 Genera:
 
-- `output/aventura.bin` (14029 bytes, se carga en `$0800`)
+- `output/aventura.bin` (14836 bytes, se carga en `$0800`)
 - `output/aventura.map` (mapa de memoria)
 
-`make` **no genera los graficos**: el binario usa `assets/AVENTUR.DAT` (1024
-bytes: 64 registros de 16 bytes = 22 tiles de fondo + 42 sprites), que ya viene
-en el repositorio y hay que copiar a la SD junto al binario.
+Los graficos van **dentro del binario**: `make` compila `assets/graf_data.c`,
+que se genera desde `assets/AVENTUR.DAT` (1024 bytes: 64 registros de 16 bytes
+= 22 tiles de fondo + 42 sprites). Solo hay que copiar el `.bin` a la SD.
 
 ## Cargar en el emulador
 
-La SD debe contener **`AVENTURA.BI`** (el binario), **`AVENTUR.DAT`** (los
-patrones) y, si quieres que funcione la opcion **SALIR** / el autoboot,
-**`BOOT.INI`** con el texto `AVENTURA.BI`. Si aun no tienes la imagen de SD del
-emulador, creala de 16 MB y copia los tres ficheros:
+La SD debe contener **`AVENTURA.BI`** (el binario) y, si quieres que funcione
+la opcion **SALIR** / el autoboot, **`BOOT.INI`** con el texto `AVENTURA.BI`.
+Ya no hace falta copiar `AVENTUR.DAT`: los patrones van incluidos en el binario.
+Si aun no tienes la imagen de SD del emulador, creala de 16 MB y copia los dos
+ficheros:
 
 ```sh
 python D:/Proyectos/EmuladorFpga6502/tools/sd_tool.py format tarjeta.img 16
-python D:/Proyectos/EmuladorFpga6502/tools/sd_tool.py inject tarjeta.img assets/AVENTUR.DAT AVENTUR.DAT
 python D:/Proyectos/EmuladorFpga6502/tools/sd_tool.py inject tarjeta.img output/aventura.bin AVENTURA.BI
 python D:/Proyectos/EmuladorFpga6502/tools/sd_tool.py inject tarjeta.img assets/BOOT.INI BOOT.INI
 ```
@@ -162,8 +163,7 @@ R 0800
 ```
 
 > MicroFS limita los nombres a **11 caracteres**, por eso el fichero aparece
-> como `AVENTURA.BI` (no `AVENTURA.BIN`) y los patrones se llaman
-> `AVENTUR.DAT` (no `AVENTURA.DAT`, que son 12 y no caben).
+> como `AVENTURA.BI` (no `AVENTURA.BIN`).
 
 **Salir y autoboot:** `SALIR` escribe `0` en `$C004` y salta a la rutina de
 reset, exactamente lo que hace `QB` en el monitor. Si la SD tiene `BOOT.INI`, el
@@ -171,10 +171,15 @@ firmware vuelve a cargar y ejecutar `AVENTURA.BI` (vuelves al menu); si no lo
 tiene, el reset deja el **prompt del monitor**. MicroFS admite **16 ficheros**:
 si la SD esta llena hay que borrar alguno antes de copiar `BOOT.INI`.
 
-Si falta `AVENTUR.DAT`, el juego muestra **`FALTA AVENTUR.DAT / COPIALO EN LA
-SD`** y se detiene: sin patrones no hay graficos.
+El binario es autocontenido: el juego arranca aunque no haya `AVENTUR.DAT` en
+la SD, porque los patrones ya estan enlazados en RODATA.
 
-## Graficos (`AVENTUR.DAT`)
+## Graficos (`AVENTUR.DAT` -> `graf_data.c`)
+
+`assets/AVENTUR.DAT` sigue siendo el **fuente editable** de los graficos, pero
+el juego ya no lo abre en tiempo de ejecucion. `tools/gen_graf_data.py` lo
+convierte en `assets/graf_data.c` y el linker mete esos 1024 bytes en RODATA
+del binario. `make` regenera el `.c` automaticamente si el `.dat` es mas nuevo.
 
 `assets/AVENTUR.DAT` es un fichero plano de 1024 bytes dividido en 64 registros de
 16 bytes. Cada registro es un patron 8x8 con **dos planos** (8 B de plano 0 +
@@ -188,7 +193,7 @@ SD`** y se detiene: sin patrones no hay graficos.
 
 **El `.dat` no guarda los colores RGB**, solo el indice 0-3 de cada pixel (el
 color 0 es transparente). Los colores estan en `game.c` (`bg_pal[4][4]` y
-`spr_pal[4][4]`, lineas 115-129) y se suben a la RAM de paletas del core de
+`spr_pal[4][4]`) y se suben a la RAM de paletas del core de
 video al arrancar (`vc_pal_load_bg` / `vc_pal_load_spr`). Por eso el mismo
 patron puede verse en colores distintos: los tres dragones usan los mismos 8
 registros (54-61) y solo cambia la paleta con la que se dibujan (`obj_pal`:
@@ -207,18 +212,20 @@ editor, estan en `doc/GRAF_38_16x16.png` (de frente a la derecha),
 `doc/GRAF_38_16x16_left.png` (a la izquierda) y
 `doc/GRAF_38_16x16_rigth_walk.png` (caminando a la derecha).
 
-El juego lo lee al arrancar con `rom_mfs_open` / `rom_mfs_read_via_zp` /
-`rom_mfs_close`, en streaming de 16 bytes, y lo escribe en la VRAM con
-`vc_load_bg_pattern` / `vc_load_spr_pattern`. Solo usa 16 bytes de buffer en
-RAM, asi que los graficos no ocupan ni RODATA ni RAM.
+Al arrancar, `load_patterns()` recorre esos bytes en RODATA y los copia a la
+VRAM con `vc_load_bg_pattern` / `vc_load_spr_pattern`; no se usa buffer ni se
+toca la SD.
 
-Si cambias un diseno, vuelve a escribir `AVENTUR.DAT` y copialo a la SD:
+Si cambias un diseno, reescribe `AVENTUR.DAT` y recompila (o ejecuta el
+generador a mano):
 
 ```sh
 python tools/gen_hud.py                    # corazon del HUD (sprite 41)
 python tools/mock_hole.py --write-graf     # agujero (0x8A-0x8D) y escalera (0x8E-0x91)
 python tools/mock_pedestal.py --write-graf # altar (0x92-0x95)
 python tools/mock_chalice.py --write-graf  # caliz con asas (sprite 0)
+python tools/gen_graf_data.py              # DAT -> assets/graf_data.c
+make CC65_HOME=D:/cc65                     # nuevo binario con los patrones
 ```
 
 ### Editor grafico (GUI)
@@ -276,18 +283,13 @@ En Windows tambien se puede lanzar con doble clic en `tools/graf_editor.bat`.
   como 4 registros (TL, TR, BL, BR) y una de 8x8 como un registro. Los pixeles
   se ajustan al color mas cercano de la paleta.
 - Volcado hexadecimal de los dos planos del registro, copiar, pegar y deshacer.
-- Al guardar deja una copia `AVENTUR.DAT.bak` y avisa en la barra de estado.
-- **Enviar a la SD y reiniciar**: copia el `AVENTUR.DAT` a la tarjeta SD del
-  emulador y reinicia la partida (el juego lee los patrones de la SD **solo al
-  arrancar**, asi que sin reiniciar no se ve ningun cambio). Ojo: el emulador
-  guarda su propia copia del sistema de ficheros de la SD en memoria y puede
-  volcarla sobre `tarjeta.img`, asi que el editor escribe el fichero por el
-  protocolo del propio emulador (`/sdcard/write`, que ya remonta la tarjeta) y
-  solo recurre a `sd_tool.py` si el emulador esta apagado. El reinicio se pide
-  con un `POST /run` (con el binario de vuelta) porque el servidor del emulador
-  reutilizaba el cuerpo de la peticion anterior en las peticiones que no eran
-  POST (fallo corregido en el emulador, commit `ef9aeec`): con un `GET` el
-  `.dat` acababa escrito en la SD con el nombre del binario y lo corrompia.
+- Al guardar deja una copia `AVENTUR.DAT.bak`, regenera `assets/graf_data.c`
+  si estas editando el `AVENTUR.DAT` del juego y avisa en la barra de estado.
+  Hay que recompilar (`make`) para ver los cambios en el binario.
+- **Recompilar y reiniciar**: guarda el `.dat`, regenera `assets/graf_data.c`,
+  ejecuta `make` y manda el nuevo `output/aventura.bin` al emulador con un
+  `POST /run` (con el binario en el cuerpo). Si `make` no esta en el `PATH`,
+  muestra las instrucciones para compilar a mano.
 
 La logica del formato esta separada en `tools/graf_format.py` (no depende de
 Tkinter), por si se quiere usar desde la linea de ordenes:
@@ -325,12 +327,11 @@ python tools/graf_format.py assets/AVENTUR.DAT   # volcado de los 64 registros
 - La celda donde esta el jugador siempre es transitable: si recoges el puente
   estando encima, puedes salir de la pared. Al soltarlo cerca de su sitio, se
   repone en la pared en vez de caer al lado.
-- **Los patrones de sprites y tiles ya no viven en el binario**: se cargan al
-  arrancar desde `AVENTUR.DAT` (SD) con la ROM API (`rom_mfs_open` /
-  `rom_mfs_read_via_zp` / `rom_mfs_close`), en streaming de 16 bytes, y se
-  escriben directamente en la VRAM con `vc_load_spr_pattern` /
-  `vc_load_bg_pattern`. Solo se usa un buffer de 16 bytes en RAM; el binario
-  queda en **14.029 bytes**.
+- **Los patrones de sprites y tiles viven en el binario**: `assets/graf_data.c`
+  (generado desde `AVENTUR.DAT`) aporta 1024 bytes a RODATA. Al arrancar,
+  `load_patterns()` los copia a la VRAM con `vc_load_bg_pattern` /
+  `vc_load_spr_pattern`; no se usa la ROM API ni la SD. El binario queda en
+  **14.836 bytes**.
 - El **agujero** de la sala 5, la **escalera** de Catacumbas 1 y el **altar**
   del caliz son imagenes de **16x16 formadas por 4 tiles de fondo** cada una
   (no un tile repetido):
@@ -352,10 +353,9 @@ python tools/graf_format.py assets/AVENTUR.DAT   # volcado de los 64 registros
   victoria y se pinta `VICTORIA!` sobre la habitacion; hay que pulsar fuego para
   volver al menu. El aviso usa la paleta 1 porque el color 3 de la paleta 3 es el
   `BG_COLOR` global (el texto saldria invisible).
-- **Ojo con la BSS y la ROM API:** `load_patterns()` llama a la ROM API, que usa
-  su **propia pila** (la del monitor, en `$3E00-$3FFF`) y puede dejar basura en
-  la BSS del juego. Por eso `menu_sel` se pone a 0 en `main` **despues** de
-  cargar los patrones; el resto del estado lo inicializa `start_game()`.
+- `load_patterns()` ya no llama a la ROM API (solo copia desde RODATA), asi
+  que la pila del monitor no puede pisar la BSS. `emu_play.py` localiza las
+  variables leyendo la direccion de BSS del mapa, sin offsets fijos.
 - El HUD usa nombres de sala cortos (B1, C2, ORO...) y pistas de una palabra
   para ahorrar RAM.
 - Los tiles de fondo personalizados viven fuera de `$20-$7F`.
@@ -382,17 +382,18 @@ python tools/graf_format.py assets/AVENTUR.DAT   # volcado de los 64 registros
 
 ![Bosque con islas de árboles](doc/bosque.png)
 
-Mapa de memoria final:
+El core de 32 KB (`fpga-6502-16k`) deja los **30 KB** de `$0800-$7FFF` para
+programas; el linker usa ese espacio completo. Mapa de memoria final:
 
 | Segmento | Inicio | Fin    |
 |----------|--------|--------|
 | ZEROPAGE | `$0020`| `$0053`|
-| CODE     | `$0847`| `$3B39`|
-| RODATA   | `$3B3A`| `$3ECC`|
-| BSS      | `$3ECD`| `$3F4C`|
+| CODE     | `$0847`| `$3A83`|
+| RODATA   | `$3A84`| `$41F3`|
+| BSS      | `$41F4`| `$4262`|
 
-Termina en `$3F4C`, dejando unos **51 bytes libres** en la zona RAM del
-programa (la pila de cc65 tiene ademas sus 256 bytes en `$3F7F-$3FFF`).
+Termina en `$4262`, dejando unos **15.518 bytes libres** hasta `$7EFF`. La pila
+de cc65 tiene sus 256 bytes en `$7F00-$7FFF` (arranca en `$7FFD` y decrece).
 
 ## Herramienta de pruebas
 

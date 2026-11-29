@@ -30,12 +30,12 @@ _init:
     txs
     
     ; Inicializar stack pointer de CC65 (software stack)
-    ; Base en $3FFD y DECRECE hacia abajo ($3EFF...). Deja $3FFE-$3FFF para el
-    ; flag de AUTOBOOT del firmware. La RAM del programa acaba en $3EFE, asi que
-    ; hay un COLCHON entre ambos.
-    lda #<$3FFD
+    ; Base en $7FFD y DECRECE hacia abajo. La RAM del programa acaba en $7EFF.
+    ; El monitor v3.2.1 deja libres $0800-$7FFF y el flag de AUTOBOOT esta en
+    ; $C004, asi que toda la parte alta es usable.
+    lda #<$7FFD
     sta c_sp
-    lda #>$3FFD
+    lda #>$7FFD
     sta c_sp+1
     
     ; Inicializar BSS a ceros

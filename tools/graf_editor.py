@@ -3,6 +3,7 @@
 
 Permite:
   - abrir y guardar assets/AVENTUR.DAT (con copia .bak);
+  - regenerar assets/graf_data.c al guardar el DAT del juego;
   - ver los 64 registros (22 de fondo + 42 de sprites) en miniatura;
   - pintar pixel a pixel el registro elegido (2 planos, 4 colores);
   - exportar un registro (o un grupo de 4 registros) a PNG;
@@ -13,6 +14,7 @@ Uso:
   python tools/graf_editor.py [fichero.dat]
 """
 import os
+import subprocess
 import sys
 import tkinter as tk
 import urllib.request
@@ -27,19 +29,23 @@ ROOT = gf.ROOT
 ZOOM_DEFAULT = 16
 THUMB_SCALE = 4
 
-# Entorno del emulador (para el boton "Enviar a la SD y reiniciar").
-SD_IMAGE = os.environ.get("AVENTURA_SD", os.path.join(ROOT, "tarjeta.img"))
-SD_TOOL = os.environ.get(
-    "AVENTURA_SD_TOOL", r"D:\Proyectos\EmuladorFpga6502\tools\sd_tool.py")
+# Entorno de compilacion (para el boton "Recompilar y reiniciar").
 EMU_URL = os.environ.get("AVENTURA_EMU", "http://127.0.0.1:8080")
-SD_NAME = "AVENTUR.DAT"
 RUN_NAME = "AVENTURA.BI"
 BIN_PATH = os.environ.get(
     "AVENTURA_BIN", os.path.join(ROOT, "output", "aventura.bin"))
+GRAF_C = os.path.join(ROOT, "assets", "graf_data.c")
+MAKE = os.environ.get("AVENTURA_MAKE", "make")
 
 
 def rgb_to_hex(col):
     return "#%02X%02X%02X" % col
+
+
+def es_dat_del_juego(path):
+    """True si path es el assets/AVENTUR.DAT que se enlaza en el binario."""
+    return (os.path.normcase(os.path.abspath(path))
+            == os.path.normcase(os.path.abspath(gf.DAT_PATH)))
 
 
 def _espejar(rec):
@@ -93,8 +99,8 @@ class Editor(tk.Tk):
         ttk.Button(top, text="Guardar", command=self.guardar).pack(side="left", padx=2)
         ttk.Button(top, text="Guardar como...", command=self.guardar_como).pack(side="left")
         ttk.Button(top, text="Recargar", command=self.recargar).pack(side="left", padx=2)
-        ttk.Button(top, text="Enviar a la SD y reiniciar",
-                   command=self.enviar_sd).pack(side="left", padx=(12, 2))
+        ttk.Button(top, text="Recompilar y reiniciar",
+                   command=self.recompilar).pack(side="left", padx=(12, 2))
 
         body = ttk.Frame(self, padding=(6, 2, 6, 2))
         body.pack(side="top", fill="both", expand=True)
@@ -656,9 +662,9 @@ class Editor(tk.Tk):
 
     def guardar(self):
         if not self.graf:
-            return
+            return False
         path = self.graf.path or os.path.join(ROOT, "assets", "AVENTUR.DAT")
-        self._escribir(path)
+        return self._escribir(path)
 
     def guardar_como(self):
         if not self.graf:
@@ -676,8 +682,26 @@ class Editor(tk.Tk):
             self.graf.save(path)
         except OSError as exc:
             messagebox.showerror("Guardar", "No se pudo guardar:\n%s" % exc)
-            return
+            return False
         self.refrescar_estado("guardado %s (copia en %s.bak)" % (path, path))
+        if es_dat_del_juego(path):
+            if not self._regenerar_c():
+                return False
+            self.refrescar_estado(
+                "guardado %s y regenerado %s; ejecuta make"
+                % (path, os.path.relpath(GRAF_C, ROOT)))
+        return True
+
+    def _regenerar_c(self):
+        """Convierte AVENTUR.DAT en assets/graf_data.c para enlazarlo."""
+        try:
+            import gen_graf_data
+            gen_graf_data.generar(gf.DAT_PATH, GRAF_C)
+            return True
+        except Exception as exc:      # noqa: BLE001
+            messagebox.showerror("Generar graf_data.c",
+                                 "No se pudo generar:\n%s" % exc)
+            return False
 
     def recargar(self):
         if not self.graf or not self.graf.path:
@@ -687,87 +711,58 @@ class Editor(tk.Tk):
         self.abrir(self.graf.path, silencioso=True)
 
     # ------------------------------------------------------------------
-    # Enviar a la SD del emulador y reiniciar el juego
+    # Recompilar el binario y reiniciar el juego
     # ------------------------------------------------------------------
-    def enviar_sd(self):
-        """Guarda, copia el .dat a la SD y reinicia el juego.
+    def recompilar(self):
+        """Guarda, regenera graf_data.c, compila y reinicia el emulador.
 
-        El juego lee AVENTUR.DAT de la SD **solo al arrancar**, asi que despues
-        de tocar la imagen hay que reiniciar la partida (R 0800).
-
-        Ojo: el emulador mantiene su propia copia del sistema de ficheros de
-        la SD en memoria y la puede volcar sobre la imagen, asi que lo
-        fiable es escribir el fichero por su propio protocolo
-        (/sdcard/write, que además remonta la tarjeta). Si el emulador no
-        esta en marcha se injecta en la imagen con sd_tool.py.
+        Los patrones ya no se leen de la SD: se enlazan en el binario, asi que
+        para ver un cambio hay que regenerar `graf_data.c` y volver a compilar.
         """
         if not self.graf:
             return
-        if not self.graf.path:
-            messagebox.showerror("Enviar a la SD", "Primero guarda el fichero.")
+        if not self.graf.path or not es_dat_del_juego(self.graf.path):
+            messagebox.showerror(
+                "Recompilar",
+                "Guarda el fichero como assets/AVENTUR.DAT para compilarlo.")
             return
-        self.guardar()
-        with open(self.graf.path, "rb") as f:
-            datos = f.read()
+        if not self.guardar():
+            return
 
-        # 1) escribir el .dat en la SD del emulador (y verificar)
-        copiado = False
         try:
-            req = urllib.request.Request(
-                "%s/sdcard/write?name=%s" % (EMU_URL, SD_NAME),
-                data=datos, method="POST")
-            urllib.request.urlopen(req, timeout=20).read()
-            visto = urllib.request.urlopen(
-                "%s/sdcard/read?name=%s" % (EMU_URL, SD_NAME), timeout=10).read()
-            copiado = (visto == datos)
-        except Exception:             # noqa: BLE001
-            copiado = False
+            proc = subprocess.run([MAKE], cwd=ROOT, capture_output=True,
+                                  encoding="utf-8", errors="replace")
+        except FileNotFoundError:
+            messagebox.showerror(
+                "Recompilar",
+                "No encuentro el comando '%s'.\n\nCompila a mano:\n"
+                "  make CC65_HOME=D:/cc65" % MAKE)
+            return
+        except Exception as exc:      # noqa: BLE001
+            messagebox.showerror("Recompilar", "No se pudo compilar:\n%s" % exc)
+            return
+        if proc.returncode != 0:
+            salida = (proc.stderr or proc.stdout or "").strip()
+            messagebox.showerror("Recompilar",
+                                 "make fallo:\n\n%s" % salida[-2000:])
+            return
 
-        # 2) si no hay emulador, inyectar en la imagen de la SD
-        if not copiado:
-            if not os.path.exists(SD_IMAGE) or not os.path.exists(SD_TOOL):
-                messagebox.showerror(
-                    "Enviar a la SD",
-                    "No encuentro:\n  %s\n  %s\n\n"
-                    "Copia el .dat a la SD a mano y reinicia el juego (R 0800)."
-                    % (SD_IMAGE, SD_TOOL))
-                return
-            try:
-                import subprocess
-                subprocess.run([sys.executable, SD_TOOL, "inject", SD_IMAGE,
-                                self.graf.path, SD_NAME],
-                               check=True, capture_output=True)
-            except Exception as exc:  # noqa: BLE001
-                messagebox.showerror("Enviar a la SD",
-                                     "No se pudo copiar:\n%s" % exc)
-                return
-            try:
-                urllib.request.urlopen(EMU_URL + "/sdcard/remount",
-                                       timeout=5).read()
-            except Exception:         # noqa: BLE001
-                pass
-
-        # 3) reiniciar el juego para que recargue los patrones.
-        #    Ojo: se manda SIEMPRE un POST (aunque el cuerpo este vacio). El
-        #    servidor del emulador reutiliza el cuerpo de la peticion anterior
-        #    cuando esta no es un POST, asi que un GET /run despues de haber
-        #    escrito un fichero dejaria en la SD los bytes de ese fichero con
-        #    el nombre del binario (y lo corrupta).
+        # Reiniciar con el binario recien compilado. Se manda SIEMPRE un POST:
+        # el servidor del emulador reutiliza el cuerpo de la peticion anterior
+        # en los GET, y acabaria escribiendo datos con el nombre equivocado.
         try:
-            cuerpo = b""
-            if os.path.exists(BIN_PATH):
-                with open(BIN_PATH, "rb") as f:
-                    cuerpo = f.read()
+            with open(BIN_PATH, "rb") as f:
+                cuerpo = f.read()
             req = urllib.request.Request(
                 "%s/run?name=%s&addr=0800" % (EMU_URL, RUN_NAME),
                 data=cuerpo, method="POST")
             urllib.request.urlopen(req, timeout=15).read()
-            self.refrescar_estado("AVENTUR.DAT copiado a la SD y juego reiniciado")
+            self.refrescar_estado("binario recompilado y juego reiniciado")
         except Exception as exc:      # noqa: BLE001
             messagebox.showinfo(
-                "Enviar a la SD",
-                "Copiado a la SD.\n\nEl emulador no responde (%s):\n"
-                "pulsa R 0800 en el monitor para reiniciar y ver el cambio."
+                "Recompilar",
+                "Binario compilado.\n\nEl emulador no responde (%s):\n"
+                "carga output/aventura.bin en $0800 o pulsa R 0800."
                 % exc)
 
     # ------------------------------------------------------------------
